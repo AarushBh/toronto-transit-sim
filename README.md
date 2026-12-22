@@ -1,8 +1,18 @@
 # Toronto Transit Sim
 
+**Made by [Aarush](https://github.com/AarushBh)**
+
 **Play it in your browser: https://aarushbh.github.io/toronto-transit-sim/** (needs a keyboard; best on a computer)
 
 Drive TTC subways, streetcars and buses through downtown Toronto in the browser. Three.js, no textures or model files. Streets, buildings, tracks and tunnels are generated from OpenStreetMap and TTC GTFS data; about 60 landmarks, theatres and tower signs are modelled or lettered in code on top.
+
+## How to play
+
+1. Pick a subway, streetcar or bus.
+2. Pick where to start, such as Union Station, City Hall or Chinatown. You can also click a dot on the map.
+3. Pick which way to go, then press **Start driving**.
+
+The line at the top of the screen always says what to do next, and a yellow arrow marks where to stop. **Easy driving** is on by default: hold W, and it brakes for stops and red lights by itself. Turn it off in the menu to do the braking yourself.
 
 ## Run it
 
@@ -32,7 +42,7 @@ export PATH="$PWD/.tools/node/bin:$PATH"
 | Space | Doors |
 | C | Cab or chase camera |
 | H | Horn or gong |
-| Tab | Dispatcher: take over any vehicle, or start at any stop |
+| Tab or Esc | Menu: change ride, place or direction. **All vehicles** there lets you take over any vehicle, or start at any stop |
 | R | Return trip, at the end of a line |
 | M | Show or hide the map (click it to enlarge) |
 | L | Bus lane assist on or off |
@@ -73,7 +83,8 @@ The area is set by `BBOX` in `scripts/config.mjs`. `LAYER_FIX` and similar table
 | `src/tracks.js` | Rails, overhead wire, tunnels, platforms, portals |
 | `src/vehicles.js` | Instanced vehicle models and cabs |
 | `src/traffic.js`, `src/people.js`, `src/env.js`, `src/audio.js` | Road traffic, riders, sky and weather, synthesised sound |
-| `src/hud.js`, `src/main.js` | Interface, input, cameras, main loop |
+| `src/menu.js`, `src/places.js` | Start menu, and the places you can start from |
+| `src/hud.js`, `src/main.js` | Driving display and instructions, input, cameras, main loop |
 
 ## What is real and what is not
 
@@ -88,5 +99,7 @@ The area is set by `BBOX` in `scripts/config.mjs`. `LAYER_FIX` and similar table
 - Station interiors are generic platforms. There are no concourses. Street entrances are in their real positions but you cannot walk into them.
 
 ## Credits
+
+Made by [Aarush](https://github.com/AarushBh).
 
 Map data © OpenStreetMap contributors, ODbL. Contains information licensed under the Open Government Licence – Toronto (TTC GTFS). Unofficial, and not affiliated with the TTC.

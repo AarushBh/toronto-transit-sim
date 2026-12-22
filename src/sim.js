@@ -107,6 +107,7 @@ export class Sim {
     const T = v.type; let u = inp.throttle; const locked = v.doorWant !== 0 || v.door[0] + v.door[1] > 0.05; if (locked) u = Math.min(u, 0);
     let a; if (v.eb > 0) { a = -T.brk * 1.6 * Math.sign(v.v || 1); if (Math.abs(v.v) < 0.1) v.eb -= dt; v.brake = true; }
     else if (u > 0) { a = v.v < -0.05 ? T.brk : T.acc * u * (1 - 0.72 * clamp(v.v / T.vmax, 0, 1)) - 0.02; v.brake = false; } else if (u < 0) { if (v.v > 0.05) { a = T.brk * u; v.revOk = false; } else if (locked) a = 0; else { if (!v.revOk && inp.fresh) v.revOk = true; a = v.revOk ? 0.5 * u : 0; if (!v.revOk) v.v = 0; } v.brake = v.v > 0.05 || !v.revOk; } else { const hold = v.v < 0 || v.v < 0.8; a = -Math.sign(v.v) * (hold ? 0.9 : 0.035 + 0.0012 * v.v * v.v * 0.12); v.brake = hold; } // a crawl settles to a stop by itself
+    if (inp.easy && !v.eb && !locked && u >= 0 && v.v >= 0) { const lim = this.easyLimit(v); if (v.v + a * dt > lim) { a = Math.max(-T.brk, (lim - v.v) / Math.max(dt, 0.02)); v.brake = a < -0.3; } }
     if (locked && v.v <= 0) a = 0; const was = v.v; v.v += a * dt; if (was > 0 && v.v < 0 && u <= 0) v.v = 0; if (was < 0 && v.v > 0) v.v = 0; if (u === 0 && Math.abs(v.v) < 0.06) v.v = 0; v.v = clamp(v.v, v.mode === 'bus' ? -2.5 : -1.5, T.vmax); v.a = a;
     if (v.mode === 'bus') this.steer(v, dt, inp); else {
       // hold behind anything already on the track
@@ -117,6 +118,12 @@ export class Sim {
     const sg = this.nextSignal(v, 120), p = v.prevSig; if (p && (!sg || sg.dist > p.dist + 8) && p.dist < 3 && v.v > 0.5) { if (p.aspect === 0 && v.redOk) { v.score.red++; if (v.mode === 'subway') v.eb = 1.5; this.events.push({ t: 'red', v }); } } if (!sg || sg.aspect !== 0) v.redOk = false; else if (!(p && p.aspect === 0 && sg.dist < p.dist + 8)) v.redOk = sg.dist > (v.v * v.v) / (2 * T.brk * 0.7) + v.v * 0.8; /* only a red the driver had room to stop for counts */ v.prevSig = sg;
     // missed stop
     const s = v.stop; if (s && v.d > s.s + (v.mode === 'subway' ? 22 : 20) && !v.serving) { if (v.lastServed !== s) { v.score.missed++; this.events.push({ t: 'missed', v, s }); } v.k++; }
+  }
+  /** Easy driving: the fastest speed that still stops at the next platform, red light or vehicle. */
+  easyLimit(v) {
+    const T = v.type, sub = v.mode === 'subway', to = (d) => Math.sqrt(2 * T.brk * 0.55 * Math.max(0, d)); let lim = T.vmax; for (const a of [0, 8, 18, 32, 50, 75]) { const q = v.chain.vlim(Math.min(v.d + a, v.chain.len - 0.1)); lim = Math.min(lim, Math.sqrt(q * q + 2 * 0.8 * a)); }
+    const s = v.stop; if (s && !v.serving && !v.off) { const d = s.s - v.d; if (d > -(sub ? 7 : 10)) lim = Math.min(lim, d < 0.35 ? 0 : to(d - 0.2) + 0.25); }
+    const sg = this.nextSignal(v, 260); if (sg && sg.aspect < 2 && sg.dist > 0 && (sg.aspect === 0 || sg.dist > (v.v * v.v) / (2 * T.brk * 0.6))) lim = Math.min(lim, to(sg.dist - 3)); if (v.mode !== 'bus' || Math.abs(v.lat) < 2) lim = Math.min(lim, to(this.gap(v, 160) - (sub ? 25 : 4))); return lim;
   }
   steer(v, dt, inp) { // kinematic bicycle with an optional lane-keeping assist
     const f = v.free, c = v.chain, WB = 6.3; let best = 1e9, bd = v.d; for (let q = -14; q <= 22; q += 1.5) { const d = clamp(v.d + q, 0, c.len); c.point(d, o1); const e = Math.hypot(o1.x - f.x, o1.z - f.z); if (e < best) { best = e; bd = d; } }
