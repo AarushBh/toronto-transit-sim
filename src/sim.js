@@ -3,6 +3,7 @@ import { Chain, surfaceY } from './net.js';
 import { TYPES } from './vehicles.js';
 
 const o1 = {}, o2 = {};
+export const ROAM = 100 / 3.6, TURBO = 160 / 3.6; // free roam top speeds
 export const CYCLE = 72; // street signal cycle, seconds
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -25,7 +26,7 @@ export class Vehicle {
 
 export class Sim {
   constructor(net, ground, solid) {
-    this.net = net; this.solid = solid; this.signals = ground.signals.map(([x, z], i) => ({ x: x / 10, z: z / 10, off: (i * 23) % CYCLE })); this.vehicles = []; this.player = null; this.time = 8 * 3600 + 20 * 60; this.day = 0; this.events = []; this.queue = []; this.cursor = []; this.rides = 0;
+    this.net = net; this.solid = solid; this.roam = false; this.edges = ground.edges; this.signals = ground.signals.map(([x, z], i) => ({ x: x / 10, z: z / 10, off: (i * 23) % CYCLE })); this.vehicles = []; this.player = null; this.time = 8 * 3600 + 20 * 60; this.day = 0; this.events = []; this.queue = []; this.cursor = []; this.rides = 0;
     // the two directions of a line meet at in-map terminals, so a finished trip can continue into the return trip
     for (const p of net.paths) p.back = net.paths.filter((q) => q.line === p.line && q.dir !== p.dir).sort((a, b) => Math.abs(a.len - p.len) - Math.abs(b.len - p.len))[0];
     // subway block signals every ~200 m, positioned per segment
@@ -36,7 +37,7 @@ export class Sim {
 
   /** Clear the board and place every trip that should be in the area at the current time. */
   populate(keep = null) {
-    this.vehicles = keep ? [keep] : []; this.cursor = []; this.queue = []; for (const p of this.net.paths) for (const s of p.stops) s.wait = p.mode === 'subway' ? 8 + Math.random() * 26 : Math.random() * 8;
+    this.vehicles = keep ? [keep] : []; this.cursor = []; this.queue = []; if (this.roam) return; for (const p of this.net.paths) for (const s of p.stops) s.wait = p.mode === 'subway' ? 8 + Math.random() * 26 : Math.random() * 8;
     for (const p of this.net.paths) {
       const L = p.trips[this.day], first = p.stops[0]; let c = 0;
       for (; c < L.length; c++) {
@@ -69,7 +70,7 @@ export class Sim {
 
   update(dt, input) {
     this.time = (this.time + dt) % 86400; this.occupy();
-    this.net.paths.forEach((p, i) => { const L = p.trips[this.day]; while (this.cursor[i] < L.length && L[this.cursor[i]][0] - this.lead(p) <= this.time) { const t = L[this.cursor[i]++]; this.queue.push([p, t, this.time + 150]); } });
+    if (!this.roam) this.net.paths.forEach((p, i) => { const L = p.trips[this.day]; while (this.cursor[i] < L.length && L[this.cursor[i]][0] - this.lead(p) <= this.time) { const t = L[this.cursor[i]++]; this.queue.push([p, t, this.time + 150]); } });
     this.queue = this.queue.filter(([p, t, dl]) => !this.spawn(p, t, this.minD(p)) && this.time < dl); this.occupy();
     for (const v of this.vehicles) { if (v.player) this.drive(v, dt, input); else this.auto(v, dt); this.doors(v, dt); }
     this.vehicles = this.vehicles.filter((v) => !v.dead);
@@ -104,6 +105,7 @@ export class Sim {
     if (!again) { ex = this.exchange(v, s); v.score.stops++; v.score.on += ex.on; v.score.acc.push(err); this.rides += ex.on; } return { t: 'open', s, err, late, ...ex, last: k === v.stops.length - 1 };
   }
   drive(v, dt, inp) {
+    if (this.roam) { this.cruise(v, dt, inp); return; }
     const T = v.type; let u = inp.throttle; const locked = v.doorWant !== 0 || v.door[0] + v.door[1] > 0.05; if (locked) u = Math.min(u, 0);
     let a; if (v.eb > 0) { a = -T.brk * 1.6 * Math.sign(v.v || 1); if (Math.abs(v.v) < 0.1) v.eb -= dt; v.brake = true; }
     else if (u > 0) { a = v.v < -0.05 ? T.brk : T.acc * u * (1 - 0.72 * clamp(v.v / T.vmax, 0, 1)) - 0.02; v.brake = false; } else if (u < 0) { if (v.v > 0.05) { a = T.brk * u; v.revOk = false; } else if (locked) a = 0; else { if (!v.revOk && inp.fresh) v.revOk = true; a = v.revOk ? 0.5 * u : 0; if (!v.revOk) v.v = 0; } v.brake = v.v > 0.05 || !v.revOk; } else { const hold = v.v < 0 || v.v < 0.8; a = -Math.sign(v.v) * (hold ? 0.9 : 0.035 + 0.0012 * v.v * v.v * 0.12); v.brake = hold; } // a crawl settles to a stop by itself
@@ -118,6 +120,43 @@ export class Sim {
     const sg = this.nextSignal(v, 120), p = v.prevSig; if (p && (!sg || sg.dist > p.dist + 8) && p.dist < 3 && v.v > 0.5) { if (p.aspect === 0 && v.redOk) { v.score.red++; if (v.mode === 'subway') v.eb = 1.5; this.events.push({ t: 'red', v }); } } if (!sg || sg.aspect !== 0) v.redOk = false; else if (!(p && p.aspect === 0 && sg.dist < p.dist + 8)) v.redOk = sg.dist > (v.v * v.v) / (2 * T.brk * 0.7) + v.v * 0.8; /* only a red the driver had room to stop for counts */ v.prevSig = sg;
     // missed stop
     const s = v.stop; if (s && v.d > s.s + (v.mode === 'subway' ? 22 : 20) && !v.serving) { if (v.lastServed !== s) { v.score.missed++; this.events.push({ t: 'missed', v, s }); } v.k++; }
+  }
+  /** Free roam: no timetable, stops, signals or other TTC vehicles, and any vehicle does 100 km/h. */
+  loosen(v) { v.trip = null; v.stops = []; v.k = 0; v.serving = null; v.doorWant = 0; v.door = [0, 0]; v.prevSig = null; v.off = false; }
+  cruise(v, dt, inp) {
+    const bus = v.mode === 'bus', top = inp.boost ? TURBO : ROAM, u = inp.throttle, was = v.v; let a;
+    if (inp.hand) a = -13 * Math.sign(was); else if (u > 0) a = was < 0 ? 10 : (inp.boost ? 8 : 5.5) * u; else if (u < 0) a = (was > 0.05 ? 10 : 3.5) * u; else a = -Math.sign(was) * 0.7;
+    let n = was + a * dt; if ((inp.hand || u === 0) && n * was <= 0) n = 0; if (n > top) n = Math.max(top, was - 14 * dt); n = Math.max(n, -8); v.a = clamp(a, -2, 2); v.brake = inp.hand || (u < 0 && was > 0.05); v.v = n; v.score.dist += Math.abs(n) * dt;
+    if (bus) { this.wander(v, dt, inp); return; }
+    if (v.chain.len - v.d < 300) this.extend(v); v.d += n * dt; if (v.d < 2) { v.d = 2; v.v = Math.max(0, v.v); } if (v.d > v.chain.len - 1.5) { v.d = v.chain.len - 1.5; v.v = 0; this.events.push({ t: 'edge', v }); }
+  }
+  /** Keep going where the track does, and forget the part far behind. */
+  extend(v) {
+    const last = v.chain.segs[v.chain.segs.length - 1]; if (!last.x.length) return; const h0 = v.chain.find(Math.max(0, v.d - v.type.len - 60)), cut = v.chain.at[h0], base = new Chain(v.chain.segs.slice(h0)), e = last.at(last.len, {}), ex = e.dx, ez = e.dz; let best = null, bv = -2;
+    for (const o of last.x) { const q = o.at(Math.min(o.len, 8), {}), w = q.dx * ex + q.dz * ez; if (w > bv) { bv = w; best = o; } } v.chain = this.net.divert(base, base.segs.length - 1, best); v.d -= cut;
+  }
+  /** True where a bus cannot go: buildings, water and the edge of the map. */
+  blocked(x, z) { const [x0, z0, x1, z1] = this.bounds; return this.solid(x, z) || x < x0 + 12 || z < z0 + 12 || x > x1 - 12 || z > z1 - 12; }
+  /** Steering that follows the street when the player is not steering, or 0 when no street lines up. */
+  follow(f) {
+    if (!this.roads) { this.roads = new Map(); for (const e of this.edges) { if (e[2] < 2) continue; const p = e[7]; for (let i = 2; i < p.length; i += 2) { const ax = p[i - 2] / 10, az = p[i - 1] / 10, bx = p[i] / 10, bz = p[i + 1] / 10, L = Math.hypot(bx - ax, bz - az); if (L < 0.5) continue; const q = [ax, az, (bx - ax) / L, (bz - az) / L, L, e[3] / 20], was = new Set(); for (let d = 0; d <= L + 15; d += 15) { const t = Math.min(d, L), k = `${Math.floor((ax + q[2] * t) / 30)},${Math.floor((az + q[3] * t) / 30)}`; if (!was.has(k)) { was.add(k); (this.roads.get(k) ?? this.roads.set(k, []).get(k)).push(q); } } } } }
+    const look = 6 + Math.abs(f.v) * 0.45, hx = Math.sin(f.h), hz = Math.cos(f.h), x = f.x + hx * look, z = f.z + hz * look, cx = Math.floor(x / 30), cz = Math.floor(z / 30); let best = 1e9, out = 0;
+    for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const [ax, az, dx, dz, L, half] of this.roads.get(`${cx + i},${cz + j}`) ?? []) {
+      const t = clamp((x - ax) * dx + (z - az) * dz, 0, L), px = x - ax - dx * t, pz = z - az - dz * t, dist = Math.hypot(px, pz); if (dist > half + 9) continue; const s = Math.sign(dx * hx + dz * hz) || 1, ux = dx * s, uz = dz * s, turn = Math.atan2(ux * hz - uz * hx, ux * hx + uz * hz); if (Math.abs(turn) > 0.6) continue; const score = dist + Math.abs(turn) * 14; if (score >= best) continue; best = score;
+      const side = px * uz - pz * ux, room = Math.max(0, half - 2.2), over = side - clamp(side, -room, room); out = turn - over * 0.09; } // positive side is to the left of travel, as positive steering is
+    return clamp(out * 1.3, -0.35, 0.35);
+  }
+  wander(v, dt, inp) { // a bus with no route
+    const f = v.free, WB = 6.3, hits = (x, z, h) => { let n = 0; for (const q of [0.3, -4, -8, -11.8]) for (const w of [-1.1, 0, 1.1]) if (this.blocked(x + Math.sin(h) * q + Math.cos(h) * w, z + Math.cos(h) * q - Math.sin(h) * w)) n++; return n; }; f.v = v.v;
+    const want = inp.steer ? (inp.steer * 0.62) / (1 + Math.abs(v.v) * 0.11) : inp.assist && v.v > 2 ? this.follow(f) / (1 + v.v * 0.03) : 0; f.st += clamp(want - f.st, -1.9 * dt, 1.9 * dt); const nh = f.h + (v.v / WB) * Math.tan(f.st) * dt, now = hits(f.x, f.z, f.h);
+    for (const k of [0, 0.04, -0.04, 0.1, -0.1, 0.2, -0.2]) { const h = nh + k, nx = f.x + Math.sin(h) * v.v * dt, nz = f.z + Math.cos(h) * v.v * dt, n = hits(nx, nz, h); if (n === 0 || (n < 12 && n <= now)) { f.h = h; f.x = nx; f.z = nz; if (Math.abs(v.v) > 0.8) v.wall = false; if (k) v.v *= 1 - 1.6 * dt; return; } } // graze along a wall instead of sticking to it
+    if (Math.abs(v.v) > 1.5) this.events.push({ t: 'bump', v }); if (v.v > 0) v.wall = true; v.v = 0;
+  }
+  /** Face the other way: a bus on the spot, a train or streetcar on the nearest track back. */
+  turnAround(v) {
+    v.v = 0; v.wall = false; if (v.mode === 'bus') { const f = v.free, L = v.type.len; f.x -= Math.sin(f.h) * L; f.z -= Math.cos(f.h) * L; f.h += Math.PI; f.st = 0; return true; }
+    v.point(v.d, o1); const dx = o1.dx, dz = o1.dz; v.point(v.d - v.type.len, o1); const { x, y, z } = o1; let best = null; for (const p of this.net.paths) { if (p.mode !== v.mode) continue; for (let d = 0; d < p.len; d += 15) { p.chain.point(d, o2); if (o2.dx * dx + o2.dz * dz > -0.5 || Math.abs(o2.y - y) > 7) continue; const e = Math.hypot(o2.x - x, o2.z - z); if (!best || e < best.e) best = { e, p, d }; } }
+    if (!best || best.e > 400) return false; const p = best.p; v.path = p; v.line = p.line; v.chain = new Chain(p.chain.segs); v.d = Math.max(best.d, Math.min(v.type.len, 30)); return true;
   }
   /** Easy driving: the fastest speed that still stops at the next platform, red light or vehicle. */
   easyLimit(v) {
@@ -138,7 +177,7 @@ export class Sim {
       const opts = s.x.map((n) => { const a = n.at(Math.min(n.len, 22), {}), b = n.at(0, {}), dx = a.x - b.x, dz = a.z - b.z; return { seg: n, ang: Math.atan2(-dx * ez + dz * ex, dx * ex + dz * ez) }; }).sort((a, b) => a.ang - b.ang); return { h, dist: d, opts, cur: opts.findIndex((q) => q.seg === c.segs[h + 1]) }; } return null;
   }
   setSwitch(v, j, i) {
-    const o = j.opts[i]; if (!o || o.seg === v.chain.segs[j.h + 1]) return; const P = v.path.chain, onPath = v.chain.segs.slice(0, j.h + 1).every((s, q) => s === P.segs[q]) && P.segs[j.h + 1] === o.seg;
+    const o = j.opts[i]; if (!o || o.seg === v.chain.segs[j.h + 1]) return; if (this.roam) { v.chain = this.net.divert(v.chain, j.h, o.seg); return; } const P = v.path.chain, onPath = v.chain.segs.slice(0, j.h + 1).every((s, q) => s === P.segs[q]) && P.segs[j.h + 1] === o.seg;
     if (onPath) { v.chain = new Chain(P.segs); v.stops = v.path.stops; v.off = false; } else { v.chain = this.net.divert(v.chain, j.h, o.seg); v.off = true; const st = []; v.chain.segs.forEach((s, h) => { for (const q of this.net.stopsBySeg.get(s) ?? []) st.push({ ...q.stop, s: v.chain.at[h] + q.loc, a: undefined, k: undefined }); }); v.stops = st.sort((a, b) => a.s - b.s); }
     v.k = 0; while (v.k < v.stops.length && v.stops[v.k].s < v.d - 5) v.k++;
   }

@@ -141,9 +141,9 @@ export function buildCity(data, M) {
 }
 
 /** 2 m occupancy grid of building footprints, used for bus collisions. */
-export function solidGrid(data, edges = []) {
+export function solidGrid(data, edges = [], water = []) {
   const S = 2, [X0, Z0, X1, Z1] = data.bounds, W = Math.ceil((X1 - X0) / S), H = Math.ceil((Z1 - Z0) / S), g = new Uint8Array(W * H);
-  for (const b of data.buildings) {
+  for (const b of [...data.buildings, ...water.map((r) => [0, 0, 0, 0, 0, 0, 0, r])]) {
     if (b[1] > 45) continue; const r = b[7], n = r.length / 2; let z0 = 1e9, z1 = -1e9; for (let i = 0; i < n; i++) { z0 = Math.min(z0, r[i * 2 + 1] / 10); z1 = Math.max(z1, r[i * 2 + 1] / 10); }
     for (let j = Math.max(0, Math.floor((z0 - Z0) / S)); j <= Math.min(H - 1, Math.floor((z1 - Z0) / S)); j++) {
       const z = Z0 + (j + 0.5) * S, xs = []; for (let i = 0; i < n; i++) { const k = (i + 1) % n, az = r[i * 2 + 1] / 10, bz = r[k * 2 + 1] / 10; if (az > z !== bz > z) xs.push(r[i * 2] / 10 + ((r[k * 2] - r[i * 2]) / 10) * ((z - az) / (bz - az))); }

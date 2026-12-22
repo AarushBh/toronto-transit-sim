@@ -14,6 +14,18 @@ Drive TTC subways, streetcars and buses through downtown Toronto in the browser.
 
 The line at the top of the screen always says what to do next, and a yellow arrow marks where to stop. **Easy driving** is on by default: hold W, and it brakes for stops and red lights by itself. Turn it off in the menu to do the braking yourself.
 
+### Free roam
+
+Choose **Free roam** at the top of the menu to drive with no stops, signals or timetable. Every vehicle does 100 km/h, or 160 with turbo. The bus can go anywhere that is not a building, the lake or the edge of the map. Subways and streetcars stay on their tracks, and you pick which way to go at each split.
+
+| Key | In free roam |
+| --- | --- |
+| W / S | Go / brake, then reverse |
+| A / D | Bus: steer. Subway and streetcar: pick the track |
+| Shift | Turbo |
+| Space | Quick stop |
+| R | Turn around |
+
 ## Run it
 
 Needs Node 20.19+ or 22.12+.

@@ -28,12 +28,12 @@
 <div id="done" class="card" hidden></div>
 <div id="intro"><main class="start">
   <header><h1>Toronto Transit Sim</h1><p id="by">Made by Aarush</p></header>
-  <div class="scroll"><section><h2>What do you want to drive?</h2><div id="mMode"></div></section>
+  <div class="scroll"><div id="mPlay"></div><section><h2>What do you want to drive?</h2><div id="mMode"></div></section>
   <section><h2>Where do you want to start?</h2><div id="mPlace"></div></section>
   <section><h2>Which way?</h2><div id="mWay"></div></section></div>
-  <footer><p id="mFrom">&nbsp;</p><label id="easyRow"><input type="checkbox" id="easy" checked><span><b>Easy driving</b> <small>Brakes for stops and red lights for you</small></span></label>
+  <footer><p id="mFrom">&nbsp;</p><label id="easyRow"><input type="checkbox" id="easy" checked><span><b>Easy driving</b> <small>Brakes for stops and red lights for you</small></span></label><p id="roamRow" hidden><b>No stops and no red lights.</b> Hold <kbd>Shift</kbd> for turbo, up to 160 km/h.</p>
   <div class="row"><button id="go" class="primary" disabled>Loading the city</button><button id="resume" hidden>Keep driving</button><button id="mAll" data-act="dispatch" hidden>All vehicles</button></div>
-  <p class="how"><kbd>W</kbd> go &nbsp; <kbd>S</kbd> brake &nbsp; <kbd>Space</kbd> doors &nbsp; <kbd>C</kbd> camera</p></footer></main>
+  <p class="how" id="how"></p></footer></main>
   <aside id="mView"><div id="mCap"><b id="mName"></b><span id="mAbout"></span></div><canvas id="mMap" title="Click a dot to start there"></canvas><p>Map data © OpenStreetMap contributors (ODbL). Routes and schedules: TTC GTFS, City of Toronto Open Data. Unofficial, not affiliated with the TTC.</p></aside></div>
 <script type="module" src="/src/main.js"></script>
 </body>

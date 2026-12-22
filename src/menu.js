@@ -11,26 +11,28 @@ const ICON = {
 const MODES = [['subway', 'Subway', 'Easiest to drive'], ['tram', 'Streetcar', 'On city streets'], ['bus', 'Bus', 'You can steer']];
 
 export class Menu {
-  /** hooks: start({ path, k }), look(place), resume() */
+  /** hooks: start({ path, k, roam }), look(place), resume() */
   constructor(net, hooks) {
-    this.net = net; this.hooks = hooks; this.mode = 'subway'; this.place = PLACES[0]; this.way = 0; this.base = null; this.started = false;
-    $('#intro').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if (d.mode) this.pick({ mode: d.mode }); else if (d.place) this.pick({ place: PLACES.find((p) => p.id === d.place) }); else if (d.way) this.pick({ way: +d.way }); });
+    this.net = net; this.hooks = hooks; this.mode = 'subway'; this.place = PLACES[0]; this.way = 0; this.roam = false; this.base = null; this.started = false;
+    $('#intro').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if (d.play) this.pick({ roam: d.play === 'roam', mode: d.play === 'roam' && !this.roam ? 'bus' : this.mode }); else if (d.mode) this.pick({ mode: d.mode }); else if (d.place) this.pick({ place: PLACES.find((p) => p.id === d.place) }); else if (d.way) this.pick({ way: +d.way }); });
     $('#mMap').addEventListener('click', (e) => { let best = null; for (const p of this.places()) { const [x, y] = this.at(p.x, p.z), d = Math.hypot(x - e.offsetX, y - e.offsetY); if (d < 26 && (!best || d < best.d)) best = { d, p }; } if (best) this.pick({ place: best.p }); });
     $('#go').onclick = () => this.go(); $('#resume').onclick = () => hooks.resume(); addEventListener('resize', () => this.map()); this.pick({});
   }
   places() { return PLACES.filter((p) => startsAt(this.net, this.mode, p).length); }
   pick(c) {
-    const was = this.place; if (c.mode) this.mode = c.mode; if (c.place) this.place = c.place; const ok = this.places(); if (!ok.includes(this.place)) this.place = ok[0]; this.way = c.way ?? 0; this.ways = startsAt(this.net, this.mode, this.place);
-    const act = document.activeElement?.dataset, sel = act && (act.mode ? `[data-mode="${act.mode}"]` : act.place ? `[data-place="${act.place}"]` : act.way ? `[data-way="${act.way}"]` : null);
+    const was = this.place; if (c.roam !== undefined) this.roam = c.roam; if (c.mode) this.mode = c.mode; if (c.place) this.place = c.place; const ok = this.places(); if (!ok.includes(this.place)) this.place = ok[0]; this.way = c.way ?? 0; this.ways = startsAt(this.net, this.mode, this.place);
+    const act = document.activeElement?.dataset, sel = act && (act.play ? `[data-play="${act.play}"]` : act.mode ? `[data-mode="${act.mode}"]` : act.place ? `[data-place="${act.place}"]` : act.way ? `[data-way="${act.way}"]` : null);
     const btn = (k, v, on, html, cls = '') => `<button data-${k}="${v}" aria-pressed="${on}" class="${cls} ${on ? 'on' : ''}">${html}</button>`;
-    $('#mMode').innerHTML = MODES.map(([k, n, t]) => btn('mode', k, k === this.mode, `<svg viewBox="0 0 48 48" aria-hidden="true">${ICON[k]}</svg><b>${n}</b><small>${t}</small>`)).join('');
+    $('#mPlay').innerHTML = btn('play', 'route', !this.roam, '<b>Drive a route</b><small>Make stops, follow signals</small>') + btn('play', 'roam', this.roam, '<b>Free roam</b><small>Go anywhere, up to 100 km/h</small>'); $('#easyRow').hidden = this.roam; $('#roamRow').hidden = !this.roam; $('#mAll').hidden = !this.started || this.roam; $('#how').innerHTML = this.roam ? '<kbd>W</kbd> go &nbsp; <kbd>S</kbd> brake &nbsp; <kbd>A</kbd> <kbd>D</kbd> steer &nbsp; <kbd>Shift</kbd> turbo' : '<kbd>W</kbd> go &nbsp; <kbd>S</kbd> brake &nbsp; <kbd>Space</kbd> doors &nbsp; <kbd>C</kbd> camera';
+    const notes = this.roam ? { subway: 'Race the tunnels', tram: 'Pick any track', bus: 'Drive anywhere' } : {};
+    $('#mMode').innerHTML = MODES.map(([k, n, t]) => btn('mode', k, k === this.mode, `<svg viewBox="0 0 48 48" aria-hidden="true">${ICON[k]}</svg><b>${n}</b><small>${notes[k] ?? t}</small>`)).join('');
     $('#mPlace').innerHTML = ok.map((p) => btn('place', p.id, p === this.place, p.short)).join('');
     $('#mWay').innerHTML = this.ways.map((w, i) => { const via = passes(w.path, w.k, this.place.id).slice(0, 3).map((p) => p.short); return btn('way', i, i === this.way, `${bullet(w.path.line, w.path.mode)}<span><b>Toward ${headOf(w.path.head)}</b><small>${via.length ? `Goes past ${via.join(', ')}` : `${w.left} stops`}</small></span>`); }).join('');
     const w = this.ways[this.way]; $('#mFrom').textContent = `You start at ${this.stopName(w)}.`; $('#mName').textContent = this.place.name; $('#mAbout').textContent = this.place.about; if (sel) $(sel)?.focus(); this.map(); if (was !== this.place || !this.looked) { this.looked = true; this.hooks.look(this.place); }
   }
   stopName(w) { const n = shortName(w.path.stops[w.k].n).split(' - ')[0]; return w.path.mode === 'subway' ? `${n} station` : n; }
-  go() { const w = this.ways[this.way]; this.started = true; this.hooks.start(w); }
-  open() { $('#resume').hidden = !this.started; $('#mAll').hidden = !this.started; $('#intro').hidden = false; this.map(); $('#go').focus(); }
+  go() { const w = this.ways[this.way]; this.started = true; this.hooks.start({ ...w, roam: this.roam }); }
+  open() { $('#resume').hidden = !this.started; $('#mAll').hidden = !this.started || this.roam; $('#intro').hidden = false; this.map(); $('#go').focus(); }
   at(x, z) { return [this.ox + x * this.s, this.oz + z * this.s]; }
   map() { // small route map; the lit part of the line is what lies ahead
     const c = $('#mMap'), w = c.clientWidth, h = c.clientHeight; if (!w) return; const d = Math.min(2, devicePixelRatio); c.width = w * d; c.height = h * d; const x = c.getContext('2d'), X0 = -2560, X1 = 980, Z0 = -2960, Z1 = 1420; this.s = Math.min(w / (X1 - X0), h / (Z1 - Z0)); this.ox = w / 2 - ((X0 + X1) / 2) * this.s; this.oz = h / 2 - ((Z0 + Z1) / 2) * this.s; x.scale(d, d); x.fillStyle = '#12161a'; x.fillRect(0, 0, w, h);
