@@ -2,32 +2,39 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Toronto Transit Sim</title>
+<title>Toronto Transit Sim by Aarush</title>
+<meta name="author" content="Aarush"><meta name="description" content="Drive a subway, streetcar or bus through 3D downtown Toronto. Made by Aarush.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%23f8c300'/><text x='16' y='23' font-size='20' font-weight='700' text-anchor='middle' font-family='sans-serif'>1</text></svg>">
-  <script type="module" crossorigin src="./assets/index-D5GB3d0i.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CLspawf4.css">
+  <script type="module" crossorigin src="./assets/index-DEvR54Gd.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-KR2fMmUY.css">
 </head>
 <body>
 <canvas id="view"></canvas><div id="fade"></div>
 <div id="hud" hidden>
   <section id="run" class="panel"><div class="row"><span id="badge"></span><div class="grow"><div id="dest"></div><div id="veh" class="dim"></div></div></div>
     <div id="next"><div class="dim" id="nextLabel">Next stop</div><div class="row base"><div id="nextName" class="grow"></div><div id="nextDist"></div></div><div class="row"><span id="late" class="grow"></span><span id="riders" class="dim"></span></div></div></section>
-  <section id="top" class="panel"><div class="row"><b id="clock"></b><span class="grow"></span><button data-act="dispatch" class="primary">Dispatcher <kbd>Tab</kbd></button></div>
+  <section id="top" class="panel"><div class="row"><b id="clock"></b><span class="grow"></span><button data-act="menu" class="primary">Change ride <kbd>Tab</kbd></button></div>
     <div class="row seg" data-group="tod"><button data-tod="day">Day</button><button data-tod="dusk">Dusk</button><button data-tod="night">Night</button></div>
     <div class="row seg" data-group="wx"><button data-wx="clear">Clear</button><button data-wx="rain">Rain</button><button data-wx="snow">Snow</button></div>
     <div class="row seg" data-group="q"><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button></div>
-    <canvas id="map" width="480" height="480" title="Click to enlarge"></canvas><div class="row dim small"><span id="fps" class="grow"></span><button data-act="map" class="link">Hide map <kbd>M</kbd></button></div></section>
+    <canvas id="map" width="480" height="480" title="Click to enlarge"></canvas><div class="row dim small"><span id="fps" class="grow"></span><span>Made by Aarush</span><button data-act="map" class="link">Hide map <kbd>M</kbd></button></div></section>
   <div id="toast" role="status"></div>
   <section id="switch" class="panel" hidden><div class="dim" id="switchLabel"></div><div id="switchOpts" class="row"></div></section>
   <section id="drive" class="panel"><div id="speed"><b>0</b><span class="dim">km/h</span></div><div id="bars"><div id="thr"><i></i></div><div class="dim small" id="limit"></div></div><div id="sig"><i></i><i></i><i></i></div><div id="sigText" class="small"></div><button id="doorBtn" data-act="doors"></button></section>
   <section id="strip" class="panel"><canvas id="line"></canvas></section>
   <section id="level" class="panel"><div class="row"><b id="lvl"></b><span class="grow"></span><span id="depth" class="dim small"></span></div><canvas id="prof"></canvas></section>
-  <div id="keys" class="small"></div>
+  <div id="help"><div id="coach" aria-live="polite"></div><div id="keys" class="small"></div></div>
 </div>
-<aside id="dispatch" hidden><header class="row"><h2 class="grow">Dispatcher</h2><button data-act="dispatch">Close <kbd>Tab</kbd></button></header><p class="dim">Take over any vehicle that is out on the line now, or put a new one in service at a stop.</p><nav id="dLines"></nav><div id="dBody"></div></aside>
+<aside id="dispatch" hidden><header class="row"><h2 class="grow">All vehicles</h2><button data-act="dispatch">Close <kbd>Esc</kbd></button></header><p class="dim">Take over any vehicle that is out on the line now, or put a new one in service at a stop.</p><nav id="dLines"></nav><div id="dBody"></div></aside>
 <div id="done" class="card" hidden></div>
-<div id="intro"><div class="card"><div class="mark"><span class="bul">1</span><span>Yonge-University</span></div><h1>Union to St George</h1><p>Your train is at the platform in Union with the doors open. Six stops up University Avenue, then OISE is right above you at St George.</p>
-  <dl><div><dt><kbd>W</kbd> <kbd>S</kbd></dt><dd>Throttle, brake</dd></div><div><dt><kbd>Space</kbd></dt><dd>Doors</dd></div><div><dt><kbd>A</kbd> <kbd>D</kbd></dt><dd>Set switches, steer the bus</dd></div><div><dt><kbd>C</kbd></dt><dd>Cab or chase camera</dd></div><div><dt><kbd>H</kbd></dt><dd>Horn or gong</dd></div><div><dt><kbd>Tab</kbd></dt><dd>Change vehicle or line</dd></div></dl>
-  <button id="go" class="primary" disabled>Loading the city</button><p class="dim small">Map data © OpenStreetMap contributors (ODbL). Routes and schedules: TTC GTFS, City of Toronto Open Data. Unofficial, not affiliated with the TTC.</p></div></div>
+<div id="intro"><main class="start">
+  <header><h1>Toronto Transit Sim</h1><p id="by">Made by Aarush</p></header>
+  <div class="scroll"><section><h2>What do you want to drive?</h2><div id="mMode"></div></section>
+  <section><h2>Where do you want to start?</h2><div id="mPlace"></div></section>
+  <section><h2>Which way?</h2><div id="mWay"></div></section></div>
+  <footer><p id="mFrom">&nbsp;</p><label id="easyRow"><input type="checkbox" id="easy" checked><span><b>Easy driving</b> <small>Brakes for stops and red lights for you</small></span></label>
+  <div class="row"><button id="go" class="primary" disabled>Loading the city</button><button id="resume" hidden>Keep driving</button><button id="mAll" data-act="dispatch" hidden>All vehicles</button></div>
+  <p class="how"><kbd>W</kbd> go &nbsp; <kbd>S</kbd> brake &nbsp; <kbd>Space</kbd> doors &nbsp; <kbd>C</kbd> camera</p></footer></main>
+  <aside id="mView"><div id="mCap"><b id="mName"></b><span id="mAbout"></span></div><canvas id="mMap" title="Click a dot to start there"></canvas><p>Map data © OpenStreetMap contributors (ODbL). Routes and schedules: TTC GTFS, City of Toronto Open Data. Unofficial, not affiliated with the TTC.</p></aside></div>
 </body>
 </html>
